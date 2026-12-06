@@ -1,0 +1,41 @@
+// Run these in the Log Analytics workspace (log-meditrack-dev) -> Logs.
+
+// 1. Pods that restarted in the last hour (Container insights)
+KubePodInventory
+| where TimeGenerated > ago(1h)
+| where Namespace startswith "meditrack"
+| summarize restarts = max(PodRestartCount) by Name, Namespace
+| where restarts > 0
+
+// 2. Application container logs (gunicorn access log + errors)
+ContainerLogV2
+| where TimeGenerated > ago(30m)
+| where PodNamespace startswith "meditrack"
+| project TimeGenerated, PodNamespace, PodName, LogMessage
+| order by TimeGenerated desc
+
+// 3. Node CPU and memory over time
+Perf
+| where TimeGenerated > ago(1h)
+| where ObjectName == "K8SNode" and CounterName in ("cpuUsageNanoCores", "memoryWorkingSetBytes")
+| summarize avg(CounterValue) by bin(TimeGenerated, 5m), Computer, CounterName
+| render timechart
+
+// 4. Requests per operation with failures and p95 latency (Application Insights)
+AppRequests
+| where TimeGenerated > ago(1h)
+| summarize requests = count(), failed = countif(Success == false),
+            p95_ms = percentile(DurationMs, 95) by Name
+| order by requests desc
+
+// 5. Exceptions grouped by type and message
+AppExceptions
+| where TimeGenerated > ago(1h)
+| summarize count() by ExceptionType, OuterMessage
+| order by count_ desc
+
+// 6. Slowest requests (try /api/demo/slow?ms=3000 first)
+AppRequests
+| where TimeGenerated > ago(1h)
+| top 10 by DurationMs desc
+| project TimeGenerated, Name, DurationMs, ResultCode, AppRoleInstance

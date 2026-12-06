@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meditrack-config
+data:
+  APP_ENV: "__APP_ENV__"
+  DEMO_ENDPOINTS: "true"

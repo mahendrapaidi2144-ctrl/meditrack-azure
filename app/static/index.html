@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediTrack Clinic</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #ffffff; --ink: #1d2433; --muted: #65708a; --line: #e3e7f0;
+    --brand: #0f9d8a; --brand2: #2563eb; --warn: #e8590c; --bad: #d6336c; --good: #2f9e44;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); }
+  header {
+    background: linear-gradient(120deg, var(--brand), var(--brand2));
+    color: #fff; padding: 22px 28px 18px;
+  }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: .3px; }
+  header p { margin: 4px 0 14px; opacity: .9; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .pill b { font-weight: 600; }
+  #servedPill { background: #fff; color: var(--brand2); font-weight: 600; transition: transform .2s; }
+  #servedPill.flash { transform: scale(1.08); }
+  main { max-width: 1180px; margin: 0 auto; padding: 22px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: 0 1px 2px rgba(20,30,60,.04); }
+  .card h2 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .card .hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .tag.mem { background: #fff4e6; color: var(--warn); }
+  .tag.blob { background: #e7f5ff; color: var(--brand2); }
+  form { display: grid; gap: 8px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; min-width: 0; }
+  input, select, button { width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  input:focus, select:focus { outline: 2px solid #b6e3dc; border-color: var(--brand); }
+  button { background: var(--brand); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+  button:hover { filter: brightness(1.07); }
+  button.ghost { background: #eef2f8; color: var(--ink); }
+  button.danger { background: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .from { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .from b { color: var(--brand2); }
+  a { color: var(--brand2); }
+  .wide { grid-column: 1 / -1; }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; max-height: 220px; overflow: auto; background: #0f172a; color: #dbe4f3; border-radius: 10px; padding: 10px 12px; }
+  #log div { padding: 2px 0; white-space: nowrap; }
+  .s2 { color: #69db7c; } .s4 { color: #ffd43b; } .s5 { color: #ff8787; }
+  .lesson { background: #f8f9ff; border-left: 4px solid var(--brand2); padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.5; }
+  .bars { display: grid; gap: 6px; margin-top: 10px; }
+  .bar { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .bar span:first-child { width: 120px; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, monospace; }
+  .bar i { display: block; height: 14px; background: linear-gradient(90deg, var(--brand), var(--brand2)); border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MediTrack Clinic</h1>
+  <p>Patients, appointments and medical documents</p>
+  <div class="pills">
+    <span class="pill">Environment: <b id="env">…</b></span>
+    <span class="pill">Version: <b id="ver">…</b></span>
+    <span class="pill">Storage: <b id="sto">…</b></span>
+    <span class="pill">Monitoring: <b id="mon">…</b></span>
+    <span class="pill" id="servedPill">Answered by: <span id="served">…</span></span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Patients <span class="tag mem">in app memory</span></h2>
+    <p class="hint">Register a patient at the front desk.</p>
+    <form id="patientForm">
+      <div class="row">
+        <input id="pName" placeholder="Full name" required>
+        <input id="pAge" type="number" min="0" max="130" placeholder="Age" required>
+      </div>
+      <button type="submit">Register patient</button>
+    </form>
+    <div id="patients"></div>
+    <div class="from" id="patientsFrom"></div>
+    <button class="ghost" onclick="loadPatients()">Refresh list</button>
+  </section>
+
+  <section class="card">
+    <h2>Appointments <span class="tag mem">in app memory</span></h2>
+    <p class="hint">Book a doctor for a registered patient.</p>
+    <form id="apptForm">
+      <select id="aPatient" required></select>
+      <div class="row">
+        <input id="aDoctor" placeholder="Doctor, e.g. Dr. Rao" required>
+        <input id="aDate" type="date" required>
+      </div>
+      <button type="submit">Book appointment</button>
+    </form>
+    <div id="appointments"></div>
+    <div class="from" id="apptsFrom"></div>
+    <button class="ghost" onclick="loadAppointments()">Refresh list</button>
+  </section>
+
+  <section class="card">
+    <h2>Medical documents <span class="tag blob">Azure Blob Storage</span></h2>
+    <p class="hint">Lab reports, scans and prescriptions (PDF, PNG, JPEG, TXT, up to 5 MB).</p>
+    <form id="docForm">
+      <div class="row">
+        <input id="dPatient" type="number" min="1" value="1" placeholder="Patient ID" required>
+        <input id="dFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt" required>
+      </div>
+      <button type="submit">Upload document</button>
+    </form>
+    <div id="documents"></div>
+    <div class="from" id="docsFrom"></div>
+    <button class="ghost" onclick="loadDocuments()">Refresh list</button>
+  </section>
+
+  <section class="card">
+    <h2>Behind the scenes</h2>
+    <p class="hint">Watch which replica answers, and create traffic for monitoring.</p>
+    <div class="row" style="margin-bottom:8px">
+      <button onclick="spread()">Send 10 requests</button>
+      <button class="ghost" onclick="call('GET','/api/demo/slow?ms=2000')">Slow request</button>
+      <button class="danger" onclick="call('GET','/api/demo/error')">Cause an error</button>
+    </div>
+    <div class="bars" id="bars"></div>
+    <div class="lesson" style="margin-top:12px">
+      <b>The lesson:</b> two copies of the app run behind a load balancer. Patients and appointments sit in
+      each copy's memory, so a refresh can show a different list, and a restart wipes them.
+      Documents are in shared Blob Storage, so every copy sees them and they survive restarts.
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>Request log</h2>
+    <p class="hint">Every call this page makes: method, path, status and the replica that answered.</p>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function call(method, path, body, isForm) {
+  const opts = { method, headers: { 'Accept': 'application/json' } };
+  if (body && !isForm) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  if (isForm) opts.body = body;
+  let res, data = null;
+  try {
+    res = await fetch(path, opts);
+    const text = await res.text();
+    try { data = JSON.parse(text); } catch { data = text; }
+  } catch (e) {
+    log(method, path, 'ERR', '-');
+    return { ok: false, status: 0, data: { error: 'network error' }, from: '-' };
+  }
+  const from = res.headers.get('X-Served-By') || '-';
+  setServed(from);
+  log(method, path, res.status, from);
+  return { ok: res.ok, status: res.status, data, from };
+}
+
+function setServed(name) {
+  $('served').textContent = name;
+  $('servedPill').classList.add('flash');
+  setTimeout(() => $('servedPill').classList.remove('flash'), 250);
+}
+
+function log(method, path, status, from) {
+  const cls = status >= 500 || status === 'ERR' ? 's5' : status >= 400 ? 's4' : 's2';
+  const t = new Date().toLocaleTimeString();
+  const line = document.createElement('div');
+  line.innerHTML = `${t}  <span class="${cls}">${esc(status)}</span>  ${esc(method.padEnd(4))} ${esc(path)}  → ${esc(from)}`;
+  $('log').prepend(line);
+}
+
+const fromLine = (id, r) => { $(id).innerHTML = `List answered by <b>${esc(r.from)}</b>`; };
+const fail = r => alert((r.data && r.data.error) || `Request failed (HTTP ${r.status})`);
+
+async function loadInfo() {
+  const r = await call('GET', '/api/info');
+  if (!r.ok) return;
+  $('env').textContent = r.data.environment;
+  $('ver').textContent = r.data.version;
+  $('sto').textContent = r.data.storage;
+  $('mon').textContent = r.data.monitoring ? 'on' : 'off';
+}
+
+async function loadPatients() {
+  const r = await call('GET', '/api/patients');
+  if (!r.ok) return;
+  fromLine('patientsFrom', r);
+  $('patients').innerHTML = r.data.length
+    ? `<table><tr><th>ID</th><th>Name</th><th>Age</th></tr>${r.data.map(p =>
+        `<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${p.age}</td></tr>`).join('')}</table>`
+    : '<div class="empty">No patients on this replica yet.</div>';
+  $('aPatient').innerHTML = r.data.length
+    ? r.data.map(p => `<option value="${p.id}">#${p.id} ${esc(p.name)}</option>`).join('')
+    : '<option value="">Register a patient first</option>';
+}
+
+async function loadAppointments() {
+  const r = await call('GET', '/api/appointments');
+  if (!r.ok) return;
+  fromLine('apptsFrom', r);
+  $('appointments').innerHTML = r.data.length
+    ? `<table><tr><th>ID</th><th>Patient</th><th>Doctor</th><th>Date</th></tr>${r.data.map(a =>
+        `<tr><td>${a.id}</td><td>#${a.patient_id}</td><td>${esc(a.doctor)}</td><td>${esc(a.date)}</td></tr>`).join('')}</table>`
+    : '<div class="empty">No appointments on this replica yet.</div>';
+}
+
+async function loadDocuments() {
+  const pid = $('dPatient').value || 1;
+  const r = await call('GET', `/api/patients/${encodeURIComponent(pid)}/documents`);
+  if (!r.ok) return;
+  fromLine('docsFrom', r);
+  $('documents').innerHTML = r.data.length
+    ? `<table><tr><th>Document</th><th>Size</th></tr>${r.data.map(d =>
+        `<tr><td><a href="/api/documents/${encodeURI(d.name)}" target="_blank">${esc(d.name.split('/').pop())}</a></td>
+         <td>${d.size < 1024 ? d.size + ' B' : (d.size / 1024).toFixed(1) + ' KB'}</td></tr>`).join('')}</table>`
+    : `<div class="empty">No documents for patient #${esc(pid)}.</div>`;
+}
+
+$('patientForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await call('POST', '/api/patients', { name: $('pName').value, age: Number($('pAge').value) });
+  if (!r.ok) return fail(r);
+  e.target.reset();
+  loadPatients();
+};
+
+$('apptForm').onsubmit = async e => {
+  e.preventDefault();
+  const r = await call('POST', '/api/appointments',
+    { patient_id: Number($('aPatient').value), doctor: $('aDoctor').value, date: $('aDate').value });
+  if (!r.ok) return fail(r);   // "patient not found" = the other replica answered
+  loadAppointments();
+};
+
+$('docForm').onsubmit = async e => {
+  e.preventDefault();
+  const fd = new FormData();
+  fd.append('file', $('dFile').files[0]);
+  const r = await call('POST', `/api/patients/${encodeURIComponent($('dPatient').value)}/documents`, fd, true);
+  if (!r.ok) return fail(r);
+  $('dFile').value = '';
+  loadDocuments();
+};
+$('dPatient').onchange = loadDocuments;
+
+async function spread() {
+  const counts = {};
+  for (let i = 0; i < 10; i++) {
+    const r = await call('GET', '/health');
+    counts[r.from] = (counts[r.from] || 0) + 1;
+  }
+  $('bars').innerHTML = Object.entries(counts).map(([name, n]) =>
+    `<div class="bar"><span title="${esc(name)}">${esc(name)}</span><i style="width:${n * 7}%"></i><span>${n}</span></div>`).join('');
+}
+
+loadInfo(); loadPatients(); loadAppointments(); loadDocuments();
+</script>
+</body>
+</html>

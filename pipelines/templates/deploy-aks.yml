@@ -1,0 +1,63 @@
+# Reusable deployment steps for one namespace on the shared AKS cluster.
+parameters:
+  - name: namespace
+    type: string
+  - name: appEnv
+    type: string
+
+steps:
+  - download: current
+    artifact: manifests
+
+  - task: AzureCLI@2
+    displayName: Deploy to ${{ parameters.namespace }}
+    inputs:
+      azureSubscription: $(azureServiceConnection)
+      scriptType: bash
+      scriptLocation: inlineScript
+      workingDirectory: $(Pipeline.Workspace)/manifests
+      inlineScript: |
+        set -euo pipefail
+        NS="${{ parameters.namespace }}"
+        IMAGE="$(ACR_NAME).azurecr.io/$(imageRepository):$(imageTag)"
+
+        # An undefined pipeline variable arrives as the literal text "$(NAME)": treat it as empty
+        case "${INGRESS_IP:-}" in '$('*) INGRESS_IP="" ;; esac
+        case "${APPINSIGHTS_CONN:-}" in '$('*) APPINSIGHTS_CONN="" ;; esac
+        case "${STORAGE_CONN:-}" in '$('*) STORAGE_CONN="" ;; esac
+
+        az aks get-credentials -g "$(AKS_RG)" -n "$(AKS_NAME)" --overwrite-existing
+        kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+
+        # Secret from the variable group (mapped in env below), never written to the repo
+        kubectl -n "$NS" create secret generic appinsights \
+          --from-literal=connection-string="$APPINSIGHTS_CONN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        # Empty value = the app falls back to local pod storage (files lost on restart)
+        kubectl -n "$NS" create secret generic storage \
+          --from-literal=connection-string="$STORAGE_CONN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+
+        sed -i "s|__IMAGE__|$IMAGE|; s|__APP_VERSION__|$(imageTag)|" deployment.yaml
+        sed -i "s|__APP_ENV__|${{ parameters.appEnv }}|" configmap.yaml
+        kubectl -n "$NS" apply -f configmap.yaml -f deployment.yaml -f service.yaml -f hpa.yaml
+
+        # Ingress only when the ingress IP is known (see lab guide)
+        if [ -n "${INGRESS_IP:-}" ]; then
+          sed -i "s|__HOST__|meditrack-${{ parameters.appEnv }}.${INGRESS_IP}.nip.io|" ingress.yaml
+          kubectl -n "$NS" apply -f ingress.yaml
+          echo "URL: http://meditrack-${{ parameters.appEnv }}.${INGRESS_IP}.nip.io"
+        fi
+
+        # Wait for the rollout; roll back automatically if it fails
+        if ! kubectl -n "$NS" rollout status deployment/meditrack --timeout=180s; then
+          echo "##vso[task.logissue type=error]Rollout failed, rolling back"
+          kubectl -n "$NS" describe pods -l app=meditrack | tail -n 40
+          kubectl -n "$NS" rollout undo deployment/meditrack
+          exit 1
+        fi
+        kubectl -n "$NS" get pods,svc,hpa,ingress
+    env:
+      APPINSIGHTS_CONN: $(APPINSIGHTS_CONNECTION_STRING)
+      STORAGE_CONN: $(STORAGE_CONNECTION_STRING)
+      INGRESS_IP: $(INGRESS_IP)

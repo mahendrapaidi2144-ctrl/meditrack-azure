@@ -1,0 +1,59 @@
+# Application pipeline: test -> build, scan, push to ACR -> dev -> (approval) -> prod
+trigger:
+  branches:
+    include: [ main ]
+  paths:
+    include: [ app, k8s, pipelines/app-pipeline.yml, pipelines/templates/deploy-aks.yml ]
+
+pool:
+  vmImage: ubuntu-latest
+
+
+stages:
+  # ---------------- CI ----------------
+  - stage: CI
+    jobs:
+      - job: UnitTests
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+          - script: |
+              pip install -r requirements-dev.txt
+              python -m pytest --junitxml=test-results.xml
+            workingDirectory: app
+            displayName: Run unit tests
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFiles: app/test-results.xml
+              testRunTitle: MediTrack unit tests
+
+
+
+      - job: BuildScanPush
+        dependsOn: UnitTests
+        # PR builds (branch policy validation) stop after tests
+        condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+        steps:
+          - task: AzureCLI@2
+            displayName: Build, scan and push image
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              workingDirectory: app
+              inlineScript: |
+                set -euo pipefail
+                IMAGE="$(ACR_NAME).azurecr.io/$(imageRepository):$(imageTag)"
+                docker build -t "$IMAGE" .
+
+                # Trivy scan: report HIGH/CRITICAL. Change --exit-code to 1 to fail the build.
+                curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /tmp/trivy
+                /tmp/trivy/trivy image --severity HIGH,CRITICAL --exit-code 0 --no-progress "$IMAGE"
+
+                az acr login --name "$(ACR_NAME)"
+                docker push "$IMAGE"
+          - publish: k8s
+            artifact: manifests
+            displayName: Publish Kubernetes manifests

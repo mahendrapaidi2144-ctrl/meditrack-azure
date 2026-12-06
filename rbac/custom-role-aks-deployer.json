@@ -1,0 +1,19 @@
+{
+  "Name": "MediTrack AKS Deployer",
+  "IsCustom": true,
+  "Description": "Can read the MediTrack resource group, get AKS user credentials and push images to ACR. Cannot create or delete resources.",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.ContainerService/managedClusters/read",
+    "Microsoft.ContainerService/managedClusters/listClusterUserCredential/action",
+    "Microsoft.ContainerRegistry/registries/read",
+    "Microsoft.ContainerRegistry/registries/push/write",
+    "Microsoft.ContainerRegistry/registries/pull/read"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-meditrack-dev"
+  ]
+}

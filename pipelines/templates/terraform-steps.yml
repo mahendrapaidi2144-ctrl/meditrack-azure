@@ -1,0 +1,55 @@
+# Reusable steps: install Terraform, sign in with the service connection, init, then plan or apply.
+parameters:
+  - name: command          # plan | apply
+    type: string
+  - name: terraformVersion
+    type: string
+    default: "1.9.8"
+
+steps:
+  - bash: |
+      set -euo pipefail
+      if ! terraform version 2>/dev/null | grep -q "v${{ parameters.terraformVersion }}"; then
+        curl -sSLo /tmp/tf.zip "https://releases.hashicorp.com/terraform/${{ parameters.terraformVersion }}/terraform_${{ parameters.terraformVersion }}_linux_amd64.zip"
+        sudo unzip -o -q /tmp/tf.zip -d /usr/local/bin
+      fi
+      terraform version
+    displayName: Install Terraform ${{ parameters.terraformVersion }}
+
+  - task: AzureCLI@2
+    displayName: terraform ${{ parameters.command }}
+    inputs:
+      azureSubscription: $(azureServiceConnection)
+      scriptType: bash
+      scriptLocation: inlineScript
+      addSpnToEnvironment: true          # exposes servicePrincipalId, tenantId, idToken / key
+      workingDirectory: $(tfDir)
+      inlineScript: |
+        set -euo pipefail
+        # Hand the service connection's identity to Terraform
+        export ARM_CLIENT_ID="$servicePrincipalId"
+        export ARM_TENANT_ID="$tenantId"
+        export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+        if [ -n "${idToken:-}" ]; then
+          export ARM_USE_OIDC=true          # workload identity federation (recommended)
+          export ARM_OIDC_TOKEN="$idToken"
+        else
+          export ARM_CLIENT_SECRET="$servicePrincipalKey"
+        fi
+
+        terraform init -input=false \
+          -backend-config="resource_group_name=$(TF_STATE_RG)" \
+          -backend-config="storage_account_name=$(TF_STATE_SA)" \
+          -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+          -backend-config="key=meditrack-$(environment).tfstate"
+
+        if [ "${{ parameters.command }}" = "plan" ]; then
+          terraform fmt -check -recursive
+          terraform validate
+          terraform plan -input=false -out=tfplan \
+            -var="environment=$(environment)" \
+            -var="alert_email=$(ALERT_EMAIL)"
+        else
+          terraform apply -input=false -auto-approve tfplan
+          terraform output
+        fi

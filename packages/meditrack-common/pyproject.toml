@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meditrack-common"
+version = "1.0.0"          # bump for every publish: a version can be pushed to a feed only once
+description = "Shared validation helpers for MediTrack services"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["meditrack_common"]

@@ -1,0 +1,7 @@
+prefix      = "meditrack"
+environment = "dev"
+location    = "centralindia"
+alert_email = "you@example.com"
+
+# Turn on a second node pool only if your subscription has enough vCPU quota
+enable_user_pool = false

@@ -1,0 +1,19 @@
+# Uses the AKS application routing add-on (managed NGINX), enabled by Terraform.
+# __HOST__ becomes meditrack-<env>.<ingress-ip>.nip.io so no DNS zone is needed for the lab.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: meditrack
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  rules:
+    - host: __HOST__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: meditrack
+                port:
+                  number: 80

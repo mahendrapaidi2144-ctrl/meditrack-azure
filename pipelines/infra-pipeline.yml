@@ -1,0 +1,51 @@
+# Infrastructure pipeline: Terraform plan -> approval -> apply
+trigger:
+  branches:
+    include: [ main ]
+  paths:
+    include: [ infra/terraform ]
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: meditrack-infra            # TF_STATE_RG, TF_STATE_SA, TF_STATE_CONTAINER, ALERT_EMAIL
+  - name: azureServiceConnection
+    value: azure-meditrack            # ARM service connection name
+  - name: tfDir
+    value: infra/terraform
+  - name: environment
+    value: dev
+
+stages:
+  - stage: Plan
+    jobs:
+      - job: TerraformPlan
+        steps:
+          - template: templates/terraform-steps.yml
+            parameters:
+              command: plan
+          - publish: $(tfDir)/tfplan
+            artifact: tfplan
+            displayName: Publish plan file
+
+  - stage: Apply
+    dependsOn: Plan
+    condition: succeeded()
+    jobs:
+      - deployment: TerraformApply
+        environment: meditrack-infra  # add a manual approval on this environment
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: tfplan
+                - bash: cp $(Pipeline.Workspace)/tfplan/tfplan $(tfDir)/tfplan
+                  displayName: Restore plan file
+                - template: templates/terraform-steps.yml
+                  parameters:
+                    command: apply

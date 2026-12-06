@@ -1,0 +1,5 @@
+# Copy to backend.hcl and run: terraform init -backend-config=backend.hcl
+resource_group_name  = "rg-meditrack-tfstate"
+storage_account_name = "sttfstateXXXXX"
+container_name       = "tfstate"
+key                  = "meditrack-dev.tfstate"

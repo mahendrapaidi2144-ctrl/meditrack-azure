@@ -1,0 +1,35 @@
+# Azure Artifacts pipeline: build the shared Python package and publish it to a feed
+trigger:
+  branches:
+    include: [ main ]
+  paths:
+    include: [ packages/meditrack-common ]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  feedName: meditrack-feed           # project-scoped feed created in Azure Artifacts
+  pkgDir: packages/meditrack-common
+
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.12"
+
+  - script: |
+      pip install build twine pytest
+      pip install -e .
+      python -m pytest -q
+      python -m build
+    workingDirectory: $(pkgDir)
+    displayName: Test and build package
+
+  - task: TwineAuthenticate@1
+    inputs:
+      artifactFeed: $(System.TeamProject)/$(feedName)
+
+  # A version can be published only once. Bump the version in pyproject.toml for every release.
+  - script: python -m twine upload -r $(feedName) --config-file $(PYPIRC_PATH) dist/*
+    workingDirectory: $(pkgDir)
+    displayName: Publish to Azure Artifacts

@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meditrack
+  labels:
+    app: meditrack
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0        # never drop below the desired count during a rollout
+  selector:
+    matchLabels:
+      app: meditrack
+  template:
+    metadata:
+      labels:
+        app: meditrack
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: meditrack
+          image: __IMAGE__     # replaced by the pipeline with <acr>.azurecr.io/meditrack:<build id>
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: meditrack-config
+          env:
+            - name: APP_VERSION
+              value: "__APP_VERSION__"
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: appinsights
+                  key: connection-string
+            - name: AZURE_STORAGE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: storage
+                  key: connection-string
+            - name: STORAGE_CONTAINER
+              value: patient-documents
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
